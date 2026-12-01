@@ -218,6 +218,28 @@ class CliTests(unittest.TestCase):
         code, _, err = self.run_cli(["compare"])
         self.assertEqual(code, 1)
 
+    def test_compare_max_gap_checks_only_measured_gaps(self):
+        cases = (
+            ("missing gap", None, "-0.5", 0),
+            ("zero exceeds negative threshold", 0.0, "-0.5", cli.EXIT_GAP),
+            ("zero equals zero threshold", 0.0, "0", 0),
+            ("negative gap equals negative threshold", -0.5, "-0.5", 0),
+            ("negative gap exceeds negative threshold", -0.5, "-0.6", cli.EXIT_GAP),
+            ("positive gap equals threshold", 0.5, "0.5", 0),
+            ("positive gap exceeds threshold", 0.5, "0.4", cli.EXIT_GAP),
+        )
+        for label, gap, threshold, expected in cases:
+            with self.subTest(case=label):
+                fake = FakeApple(
+                    app=dict(APP, averageUserRating=4 if gap is None else 4 + gap),
+                    entries=[] if gap is None else [entry(1, 4, "3.1.0", 1)],
+                )
+                code, out, _ = self.run_cli(
+                    ["compare", "1234567890", "--max-gap", threshold, "-f", "json"], fake
+                )
+                self.assertEqual(json.loads(out)[0]["ratings"]["gap"], gap)
+                self.assertEqual(code, expected)
+
     def test_unknown_app_is_clean_error(self):
         code, _, err = self.run_cli(["nothing here"], FakeApple(search_results=[]))
         self.assertEqual(code, 1)

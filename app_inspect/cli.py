@@ -135,7 +135,8 @@ def main(argv: Optional[List[str]] = None, get=http_get_json, out=None) -> int:
                 print(compare_markdown(reports), file=out)
             else:
                 print(compare_table(reports), file=out)
-            if a.max_gap is not None and any((r["ratings"]["gap"] or 0) > a.max_gap for r in reports):
+            gaps = (r["ratings"]["gap"] for r in reports)
+            if a.max_gap is not None and any(gap is not None and gap > a.max_gap for gap in gaps):
                 return EXIT_GAP
             return 0
 
