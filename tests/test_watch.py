@@ -1,3 +1,4 @@
+import contextlib
 import io
 import os
 import sys
@@ -37,6 +38,39 @@ class WatchTests(unittest.TestCase):
         self.assertEqual(code, cli.EXIT_CHANGE)
         self.assertIn("Lifetime rating fell: 4.8 -> 4.5", text)
         self.assertIn("New version: 3.1.0 -> 3.2.0", text)
+
+    def test_exact_decimal_threshold_applies_to_falls_and_rises(self):
+        args = ["watch", "1234567890", "--history", self.hist, "--fail-on-change"]
+        run(args, FakeApple(app=dict(APP, averageUserRating=4.1)))
+        code, text = run(args, FakeApple(app=dict(APP, averageUserRating=4.0)))
+        self.assertEqual(code, cli.EXIT_CHANGE)
+        self.assertIn("Lifetime rating fell: 4.1 -> 4.0", text)
+        code, text = run(args, FakeApple(app=dict(APP, averageUserRating=4.1)))
+        self.assertEqual(code, 0)
+        self.assertIn("Lifetime rating rose: 4.0 -> 4.1", text)
+
+    def test_zero_threshold_ignores_unchanged_ratings(self):
+        args = ["watch", "1234567890", "--history", self.hist, "--fail-on-change", "--min-drop", "0"]
+        run(args, FakeApple())
+        code, text = run(args, FakeApple())
+        self.assertEqual(code, 0)
+        self.assertIn("No meaningful change", text)
+
+    def test_finer_decimal_ratings_in_existing_history(self):
+        before = {"recent_written_average": 4.245}
+        after = {"recent_written_average": 4.235}
+        self.assertTrue(watch.worsened(before, after, 0.01))
+        self.assertFalse(watch.worsened(before, after, 0.011))
+        self.assertFalse(watch.worsened({}, after, 0))
+
+    def test_reject_invalid_threshold_before_recording(self):
+        for threshold in ("-0.1", "inf", "nan"):
+            with self.subTest(threshold=threshold):
+                with contextlib.redirect_stderr(io.StringIO()) as errors, self.assertRaises(SystemExit) as caught:
+                    run(["watch", "1234567890", "--history", self.hist, "--min-drop=" + threshold], FakeApple())
+                self.assertEqual(caught.exception.code, 2)
+                self.assertIn("finite, non-negative", errors.getvalue())
+                self.assertFalse(os.path.exists(self.hist))
 
     def test_no_save_and_torn_line(self):
         run(["watch", "1234567890", "--history", self.hist, "--no-save"], FakeApple())

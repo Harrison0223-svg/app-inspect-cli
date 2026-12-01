@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import os
 from datetime import datetime, timezone
+from decimal import Decimal
 from typing import Any, Dict, List, Optional
 
 
@@ -53,6 +54,16 @@ def history_for(rows: List[Dict[str, Any]], snap: Dict[str, Any]) -> List[Dict[s
     return [r for r in rows if r.get("app_id") == snap["app_id"] and r.get("country") == snap["country"]]
 
 
+def _rating_change(before: Optional[float], after: Optional[float], min_drop: float) -> int:
+    """Compare the decimal ratings recorded in JSONL, including an exact threshold."""
+    if before is None or after is None or before == after:
+        return 0
+    delta = Decimal(str(after)) - Decimal(str(before))
+    if abs(delta) < Decimal(str(min_drop)):
+        return 0
+    return 1 if delta > 0 else -1
+
+
 def changes(prev: Optional[Dict[str, Any]], cur: Dict[str, Any], min_drop: float = 0.1) -> List[str]:
     """Human-readable differences between the previous snapshot and this one."""
     if prev is None:
@@ -62,8 +73,9 @@ def changes(prev: Optional[Dict[str, Any]], cur: Dict[str, Any], min_drop: float
         out.append(f"New version: {prev.get('version')} -> {cur.get('version')}.")
     for key, label in (("lifetime_average", "Lifetime rating"), ("last_n_days_average", "Recent-window rating"), ("recent_written_average", "Recent written average")):
         a, b = prev.get(key), cur.get(key)
-        if a is not None and b is not None and abs(b - a) >= min_drop:
-            out.append(f"{label} {'fell' if b < a else 'rose'}: {a} -> {b}.")
+        direction = _rating_change(a, b, min_drop)
+        if direction:
+            out.append(f"{label} {'fell' if direction < 0 else 'rose'}: {a} -> {b}.")
     if prev.get("gap_level") != cur.get("gap_level"):
         out.append(f"Gap level changed: {prev.get('gap_level')} -> {cur.get('gap_level')}.")
     new_reg = [v for v in cur.get("regressions", []) if v not in prev.get("regressions", [])]
@@ -89,7 +101,7 @@ def worsened(prev: Optional[Dict[str, Any]], cur: Dict[str, Any], min_drop: floa
         return False
     for key in ("lifetime_average", "last_n_days_average", "recent_written_average"):
         a, b = prev.get(key), cur.get(key)
-        if a is not None and b is not None and a - b >= min_drop:
+        if _rating_change(a, b, min_drop) < 0:
             return True
     pl, cl = prev.get("gap_level"), cur.get("gap_level")
     if pl in _LEVELS and cl in _LEVELS and _LEVELS.index(cl) > _LEVELS.index(pl):
