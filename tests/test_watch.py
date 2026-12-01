@@ -89,6 +89,32 @@ class WatchTests(unittest.TestCase):
                 with open(self.hist, "rb") as fh:
                     self.assertTrue(fh.read().startswith(original + b"\n{"))
 
+    def test_old_non_finite_ratings_are_missing_in_cli_reports(self):
+        fake = FakeApple(entries=[])
+        args = ["watch", "1234567890", "--history", self.hist, "--no-save", "--fail-on-change"]
+        _, first = run(args + ["--format", "json"], fake)
+        previous = dict(json.loads(first)["snapshot"], name="草稿", lifetime_average=float("nan"),
+                        recent_written_average=float("inf"), last_n_days_average=float("-inf"), gap=float("inf"))
+        history = json.dumps(previous, ensure_ascii=False).replace('"gap": Infinity', '"gap": 1e400').encode("utf-8")
+        os.makedirs(os.path.dirname(self.hist), exist_ok=True)
+        with open(self.hist, "wb") as fh:
+            fh.write(history)
+
+        def reject_nonstandard_number(value):
+            self.fail(f"Unexpected non-JSON number in CLI output: {value}")
+
+        text_code, text = run(args, fake)
+        json_code, output = run(args + ["--format", "json"], fake)
+        self.assertEqual(text_code, json_code)
+        self.assertEqual(json_code, 0)
+        previous = json.loads(output, parse_constant=reject_nonstandard_number)["previous"]
+        self.assertEqual(previous["name"], "草稿")
+        for key in ("lifetime_average", "recent_written_average", "last_n_days_average", "gap"):
+            self.assertIsNone(previous[key])
+        self.assertIn("No meaningful change", text)
+        with open(self.hist, "rb") as fh:
+            self.assertEqual(fh.read(), history)
+
     def test_normal_appends_write_one_line_per_observation(self):
         watch.append(self.hist, {"name": "草稿"})
         watch.append(self.hist, {"name": "second"})

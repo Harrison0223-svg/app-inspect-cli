@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import math
 import os
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional
@@ -27,6 +28,11 @@ def snapshot(report: Dict[str, Any], now: Optional[datetime] = None) -> Dict[str
     }
 
 
+def _historical_float(value: str) -> Optional[float]:
+    number = float(value)
+    return number if math.isfinite(number) else None
+
+
 def load(path: str) -> List[Dict[str, Any]]:
     if not os.path.exists(path):
         return []
@@ -36,7 +42,9 @@ def load(path: str) -> List[Dict[str, Any]]:
             line = line.strip()
             if line:
                 try:
-                    row = json.loads(line.decode("utf-8"))
+                    # Older snapshots can contain non-standard numeric values. Treat them
+                    # as missing while preserving the rest of the historical record.
+                    row = json.loads(line.decode("utf-8"), parse_constant=lambda _: None, parse_float=_historical_float)
                 except ValueError:
                     continue  # tolerate a torn line
                 if isinstance(row, dict):
