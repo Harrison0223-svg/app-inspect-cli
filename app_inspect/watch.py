@@ -6,7 +6,7 @@ import json
 import os
 from datetime import datetime, timezone
 from decimal import Decimal
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Union
 
 
 def snapshot(report: Dict[str, Any], now: Optional[datetime] = None) -> Dict[str, Any]:
@@ -54,7 +54,7 @@ def history_for(rows: List[Dict[str, Any]], snap: Dict[str, Any]) -> List[Dict[s
     return [r for r in rows if r.get("app_id") == snap["app_id"] and r.get("country") == snap["country"]]
 
 
-def _rating_change(before: Optional[float], after: Optional[float], min_drop: float) -> int:
+def _rating_change(before: Optional[float], after: Optional[float], min_drop: Union[float, Decimal]) -> int:
     """Compare the decimal ratings recorded in JSONL, including an exact threshold."""
     if before is None or after is None or before == after:
         return 0
@@ -67,7 +67,7 @@ def _rating_change(before: Optional[float], after: Optional[float], min_drop: fl
     return 1 if delta > 0 else -1
 
 
-def changes(prev: Optional[Dict[str, Any]], cur: Dict[str, Any], min_drop: float = 0.1) -> List[str]:
+def changes(prev: Optional[Dict[str, Any]], cur: Dict[str, Any], min_drop: Union[float, Decimal] = 0.1) -> List[str]:
     """Human-readable differences between the previous snapshot and this one."""
     if prev is None:
         return ["First snapshot recorded; changes will show from the next run."]
@@ -99,7 +99,7 @@ def trend_text(rows: List[Dict[str, Any]], limit: int = 10) -> str:
 _LEVELS = ["improving", "in line", "drifting", "big gap"]
 
 
-def worsened(prev: Optional[Dict[str, Any]], cur: Dict[str, Any], min_drop: float = 0.1) -> bool:
+def worsened(prev: Optional[Dict[str, Any]], cur: Dict[str, Any], min_drop: Union[float, Decimal] = 0.1) -> bool:
     if prev is None:
         return False
     for key in ("lifetime_average", "last_n_days_average", "recent_written_average"):

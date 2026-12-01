@@ -1,5 +1,6 @@
 import contextlib
 import io
+import json
 import os
 import sys
 import tempfile
@@ -49,6 +50,21 @@ class WatchTests(unittest.TestCase):
         self.assertEqual(code, 0)
         self.assertIn("Lifetime rating rose: 4.0 -> 4.1", text)
 
+    def test_min_drop_preserves_the_cli_decimal_value(self):
+        args = ["watch", "1234567890", "--history", self.hist, "--fail-on-change"]
+        run(args, FakeApple(app=dict(APP, averageUserRating=4.1)))
+        for threshold, expected in (("0.100000000000000001", 0), ("0.100000000000000000", cli.EXIT_CHANGE)):
+            with self.subTest(threshold=threshold):
+                flags = ["--no-save", "--min-drop", threshold]
+                text_code, text = run(args + flags, FakeApple(app=dict(APP, averageUserRating=4.0)))
+                json_code, payload = run(args + flags + ["--format", "json"], FakeApple(app=dict(APP, averageUserRating=4.0)))
+                self.assertEqual(text_code, expected)
+                self.assertEqual(json_code, expected)
+                notes = json.loads(payload)["changes"]
+                self.assertEqual(notes, ["Lifetime rating fell: 4.1 -> 4.0."] if expected else
+                                 ["No meaningful change since the last snapshot."])
+                self.assertIn(notes[0], text)
+
     def test_zero_threshold_ignores_unchanged_ratings(self):
         args = ["watch", "1234567890", "--history", self.hist, "--fail-on-change", "--min-drop", "0"]
         run(args, FakeApple())
@@ -72,7 +88,7 @@ class WatchTests(unittest.TestCase):
                 self.assertEqual(watch.changes(before, after), ["No meaningful change since the last snapshot."])
 
     def test_reject_invalid_threshold_before_recording(self):
-        for threshold in ("-0.1", "inf", "nan"):
+        for threshold in ("-0.1", "inf", "nan", "-1e-1000", "not-a-number"):
             with self.subTest(threshold=threshold):
                 with contextlib.redirect_stderr(io.StringIO()) as errors, self.assertRaises(SystemExit) as caught:
                     run(["watch", "1234567890", "--history", self.hist, "--min-drop=" + threshold], FakeApple())

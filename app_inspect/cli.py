@@ -9,8 +9,8 @@
 from __future__ import annotations
 
 import argparse
-import math
 import sys
+from decimal import Decimal, InvalidOperation
 from typing import List, Optional
 
 from . import __version__
@@ -70,9 +70,12 @@ def _countries_parser() -> argparse.ArgumentParser:
     return p
 
 
-def _nonnegative_rating_change(value: str) -> float:
-    threshold = float(value)
-    if not math.isfinite(threshold) or threshold < 0:
+def _nonnegative_rating_change(value: str) -> Decimal:
+    try:
+        threshold = Decimal(value)
+    except InvalidOperation:
+        raise argparse.ArgumentTypeError("expected a finite, non-negative rating change") from None
+    if not threshold.is_finite() or threshold < 0:
         raise argparse.ArgumentTypeError("expected a finite, non-negative rating change")
     return threshold
 
@@ -84,7 +87,7 @@ def _watch_parser() -> argparse.ArgumentParser:
     p.add_argument("-p", "--pages", type=int, default=MAX_REVIEW_PAGES)
     p.add_argument("--days", type=int, default=30)
     p.add_argument("--history", default="app-inspect-history.jsonl", help="JSONL file to append to (default ./app-inspect-history.jsonl)")
-    p.add_argument("--min-drop", type=_nonnegative_rating_change, default=0.1, help="smallest rating change to report, inclusive (default 0.1, 0 reports any change)")
+    p.add_argument("--min-drop", type=_nonnegative_rating_change, default=Decimal("0.1"), help="smallest rating change to report, inclusive (default 0.1, 0 reports any change)")
     p.add_argument("--no-save", action="store_true", help="compare only; do not append a snapshot")
     p.add_argument("--fail-on-change", action="store_true", help=f"exit {EXIT_CHANGE} when something got worse (rating fell, gap level worsened, new regression)")
     p.add_argument("-f", "--format", choices=("text", "json"), default="text")
