@@ -63,6 +63,14 @@ class WatchTests(unittest.TestCase):
         self.assertFalse(watch.worsened(before, after, 0.011))
         self.assertFalse(watch.worsened({}, after, 0))
 
+    def test_nonfinite_historical_rating_is_treated_as_missing(self):
+        for value in (float("nan"), float("inf"), float("-inf")):
+            with self.subTest(value=value):
+                before = {"lifetime_average": value}
+                after = {"lifetime_average": 4.0}
+                self.assertFalse(watch.worsened(before, after))
+                self.assertEqual(watch.changes(before, after), ["No meaningful change since the last snapshot."])
+
     def test_reject_invalid_threshold_before_recording(self):
         for threshold in ("-0.1", "inf", "nan"):
             with self.subTest(threshold=threshold):

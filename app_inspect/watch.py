@@ -58,7 +58,10 @@ def _rating_change(before: Optional[float], after: Optional[float], min_drop: fl
     """Compare the decimal ratings recorded in JSONL, including an exact threshold."""
     if before is None or after is None or before == after:
         return 0
-    delta = Decimal(str(after)) - Decimal(str(before))
+    previous, current = Decimal(str(before)), Decimal(str(after))
+    if not previous.is_finite() or not current.is_finite():
+        return 0
+    delta = current - previous
     if abs(delta) < Decimal(str(min_drop)):
         return 0
     return 1 if delta > 0 else -1
