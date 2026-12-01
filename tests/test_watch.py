@@ -1,4 +1,5 @@
 import io
+import json
 import os
 import sys
 import tempfile
@@ -69,6 +70,32 @@ class WatchTests(unittest.TestCase):
             [[first["time"], first["version"]], [second["time"], second["version"]]],
         )
         self.assertEqual(watch.load(self.hist), [first, second])
+
+    def test_unterminated_tail_does_not_swallow_the_next_snapshot(self):
+        args = ["watch", "1234567890", "--history", self.hist, "--format", "json"]
+        for tail, intact in ((b'{"app_id":1}', True),
+                             (b'{"broken"', False),
+                             (b'{"name":"' + "注".encode("utf-8")[:2], False)):
+            with self.subTest(tail=tail):
+                os.makedirs(os.path.dirname(self.hist), exist_ok=True)
+                original = b'{"app_id":0}\n' + tail
+                with open(self.hist, "wb") as fh:
+                    fh.write(original)
+                code, output = run(args, FakeApple())
+                self.assertEqual(code, 0)
+                snapshot = json.loads(output)["snapshot"]
+                expected = [{"app_id": 0}, {"app_id": 1}] if intact else [{"app_id": 0}]
+                self.assertEqual(watch.load(self.hist), expected + [snapshot])
+                with open(self.hist, "rb") as fh:
+                    self.assertTrue(fh.read().startswith(original + b"\n{"))
+
+    def test_normal_appends_write_one_line_per_observation(self):
+        watch.append(self.hist, {"name": "草稿"})
+        watch.append(self.hist, {"name": "second"})
+        with open(self.hist, "rb") as fh:
+            lines = fh.read().splitlines()
+        self.assertEqual(len(lines), 2)
+        self.assertEqual([json.loads(line) for line in lines], [{"name": "草稿"}, {"name": "second"}])
 
     def test_improvement_is_not_worse(self):
         a = {"lifetime_average": 4.0, "gap_level": "drifting", "regressions": []}

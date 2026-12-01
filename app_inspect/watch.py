@@ -31,12 +31,12 @@ def load(path: str) -> List[Dict[str, Any]]:
     if not os.path.exists(path):
         return []
     rows = []
-    with open(path, encoding="utf-8") as fh:
+    with open(path, "rb") as fh:
         for line in fh:
             line = line.strip()
             if line:
                 try:
-                    row = json.loads(line)
+                    row = json.loads(line.decode("utf-8"))
                 except ValueError:
                     continue  # tolerate a torn line
                 if isinstance(row, dict):
@@ -47,8 +47,14 @@ def load(path: str) -> List[Dict[str, Any]]:
 def append(path: str, snap: Dict[str, Any]) -> None:
     d = os.path.dirname(os.path.abspath(path))
     os.makedirs(d, exist_ok=True)
-    with open(path, "a", encoding="utf-8") as fh:
-        fh.write(json.dumps(snap, ensure_ascii=False) + "\n")
+    record = (json.dumps(snap, ensure_ascii=False) + "\n").encode("utf-8")
+    with open(path, "a+b") as fh:
+        if fh.seek(0, os.SEEK_END):
+            fh.seek(-1, os.SEEK_END)
+            if fh.read(1) != b"\n":
+                # Keep the existing tail intact and start the new snapshot on its own line.
+                record = b"\n" + record
+        fh.write(record)
 
 
 def history_for(rows: List[Dict[str, Any]], snap: Dict[str, Any]) -> List[Dict[str, Any]]:
